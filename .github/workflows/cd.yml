@@ -1,0 +1,76 @@
+name: cd
+
+# Deploys only after ci.yml passes on a push to main (never from pull requests or forks).
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job request a GitHub OIDC token for AWS
+
+concurrency:
+  group: cd-lab
+  cancel-in-progress: false # never kill a deploy halfway
+
+jobs:
+  deploy:
+    name: Push to ECR & deploy to k3s
+    # LAB_ACTIVE is set to true by `make gh-vars` and to false by scripts/destroy.sh.
+    if: >-
+      vars.LAB_ACTIVE == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY_URL: ${{ vars.ECR_REPOSITORY_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Configure AWS credentials (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: gha-cd-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & push image (skipped if this SHA is already in ECR)
+        id: image
+        run: |
+          IMAGE="${ECR_REPOSITORY_URL}:${SHA}"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          if aws ecr describe-images --repository-name "${ECR_REPOSITORY_URL##*/}" \
+               --image-ids imageTag="${SHA}" >/dev/null 2>&1; then
+            echo "Image ${SHA} already exists (tags are immutable), skipping build"
+            exit 0
+          fi
+          docker build --build-arg APP_VERSION="${SHA::7}" -t "$IMAGE" app
+          docker push "$IMAGE"
+
+      - name: Deploy via SSM Run Command
+        run: scripts/ssm_deploy.sh "${{ vars.INSTANCE_ID }}" "${{ steps.image.outputs.image }}"
+
+      - name: Public smoke test
+        if: vars.APP_URL != ''
+        run: scripts/smoke_test.sh "${{ vars.APP_URL }}"
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy ${{ job.status }}"
+            echo "- Image: \`${{ steps.image.outputs.image }}\`"
+            echo "- Instance: \`${{ vars.INSTANCE_ID }}\`"
+            echo "- URL: ${{ vars.APP_URL }}"
+          } >> "$GITHUB_STEP_SUMMARY"

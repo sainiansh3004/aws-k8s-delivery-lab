@@ -1,0 +1,13 @@
+# Copy to infra/terraform.tfvars (gitignored) and edit:
+#   cp infra/terraform.tfvars.example infra/terraform.tfvars
+
+aws_region  = "us-east-1"
+my_ip       = "203.0.113.45/32"                   # curl -s https://checkip.amazonaws.com, then add /32
+alert_email = "you@example.com"                   # confirm the SNS email AWS sends after apply
+github_repo = "your-github-user/aws-k8s-delivery-lab" # exact owner/name, case-sensitive
+
+# Optional: enables port 22 from my_ip for `make harden` (Ansible). Leave empty for SSM-only access.
+ssh_public_key = ""
+
+# Set to false if your account already has the GitHub OIDC provider (EntityAlreadyExists error).
+create_github_oidc_provider = true

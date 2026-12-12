@@ -1,0 +1,43 @@
+# Symptom-based alerts: they describe what users feel (down, errors, slow), not CPU trivia.
+# Probe and scrape endpoints are excluded so health checks cannot hide a real error rate.
+groups:
+  - name: delivery-lab-api
+    rules:
+      - alert: ApiTargetDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "API target {{ $labels.instance }} is down"
+          description: "Prometheus could not scrape the API for over 1 minute."
+          runbook_url: "docs/TROUBLESHOOTING.md#api-target-down"
+
+      - alert: ApiHighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="api", path!~"/metrics|/healthz|/readyz", status=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{job="api", path!~"/metrics|/healthz|/readyz"}[5m]))
+          ) > 0.05
+        for: 2m # demo-friendly; 5-10m is more typical in production
+        labels:
+          severity: page
+        annotations:
+          summary: "API 5xx ratio above 5%"
+          description: "{{ $value | humanizePercentage }} of user requests are failing."
+          runbook_url: "docs/TROUBLESHOOTING.md#api-high-error-rate"
+
+      - alert: ApiHighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="api", path!~"/metrics|/healthz|/readyz"}[5m]))
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "API p95 latency above 500ms"
+          description: "p95 latency is {{ $value | humanizeDuration }}."
+          runbook_url: "docs/TROUBLESHOOTING.md#api-high-latency"

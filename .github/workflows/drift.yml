@@ -1,0 +1,88 @@
+name: drift
+
+# Nightly read-only `terraform plan`. Exit code 2 = real infrastructure differs
+# from code (someone clicked in the console), so it opens or updates a GitHub issue.
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  plan:
+    name: Detect drift
+    if: vars.LAB_ACTIVE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      TF_VAR_github_repo: ${{ github.repository }}
+      TF_VAR_my_ip: ${{ secrets.MY_IP }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_ssh_public_key: ${{ vars.SSH_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (read-only drift role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DRIFT_ROLE_ARN }}
+          role-session-name: gha-drift-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false # keep real exit codes
+
+      - name: terraform init
+        run: |
+          terraform -chdir=infra init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=aws-k8s-delivery-lab/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: terraform plan (read-only, no lock)
+        id: plan
+        run: |
+          set +e
+          terraform -chdir=infra plan -input=false -lock=false -detailed-exitcode -no-color > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          echo "exitcode=${code}" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 1 ]; then
+            echo "::error::terraform plan failed"
+            exit 1
+          fi
+
+      - name: Open or update drift issue
+        if: steps.plan.outputs.exitcode == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Nightly \`terraform plan\` found drift on $(date -u +%F)."
+            echo
+            echo "Decide per change: codify it in Terraform, or run \`make up\` to revert it."
+            echo
+            echo '```'
+            tail -n 150 plan.txt
+            echo '```'
+          } > body.md
+          gh label create drift --color B60205 --description "Terraform drift" --force >/dev/null
+          existing=$(gh issue list --label drift --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "Infrastructure drift detected" --label drift --body-file body.md
+          fi
+          echo "::warning::Drift detected. See the drift issue."
+          exit 1
