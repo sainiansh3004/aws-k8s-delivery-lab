@@ -143,7 +143,7 @@ output "state_bucket" {
 
 output "backend_hcl" {
   description = "Contents for infra/backend.hcl"
-  value = <<-EOT
+  value       = <<-EOT
     bucket       = "${aws_s3_bucket.state.bucket}"
     key          = "${local.state_key}"
     region       = "${var.aws_region}"
