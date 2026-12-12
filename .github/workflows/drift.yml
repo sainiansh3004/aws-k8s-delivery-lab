@@ -26,7 +26,7 @@ jobs:
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
       TF_VAR_ssh_public_key: ${{ vars.SSH_PUBLIC_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure AWS credentials (read-only drift role)
         uses: aws-actions/configure-aws-credentials@v4
