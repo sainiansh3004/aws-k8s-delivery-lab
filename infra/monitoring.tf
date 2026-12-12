@@ -26,7 +26,7 @@ resource "aws_cloudwatch_metric_alarm" "system_status_failed" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "breaching"
-  alarm_actions       = [
+  alarm_actions = [
     "arn:aws:automate:${var.aws_region}:ec2:recover",
     aws_sns_topic.alerts.arn,
   ]

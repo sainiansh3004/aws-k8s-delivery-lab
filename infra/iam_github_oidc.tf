@@ -68,7 +68,7 @@ data "aws_iam_policy_document" "github_deploy" {
   }
 
   statement {
-    sid     = "PushToLabRepoOnly"
+    sid = "PushToLabRepoOnly"
     actions = [
       "ecr:BatchCheckLayerAvailability",
       "ecr:BatchGetImage",
@@ -82,8 +82,8 @@ data "aws_iam_policy_document" "github_deploy" {
   }
 
   statement {
-    sid       = "RunShellScriptOnLabNodeOnly"
-    actions   = ["ssm:SendCommand"]
+    sid     = "RunShellScriptOnLabNodeOnly"
+    actions = ["ssm:SendCommand"]
     resources = [
       aws_instance.node.arn,
       "arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript",

@@ -1,18 +1,28 @@
 version: 2
+# One grouped PR per ecosystem per month, instead of one PR per dependency.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
   - package-ecosystem: pip
     directory: /app
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /app
     schedule:
-      interval: weekly
+      interval: monthly
   - package-ecosystem: terraform
     directory: /infra
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      terraform:
+        patterns: ["*"]

@@ -34,7 +34,7 @@ data "aws_iam_policy_document" "node_ecr_pull" {
   }
 
   statement {
-    sid     = "PullFromLabRepoOnly"
+    sid = "PullFromLabRepoOnly"
     actions = [
       "ecr:BatchCheckLayerAvailability",
       "ecr:BatchGetImage",
