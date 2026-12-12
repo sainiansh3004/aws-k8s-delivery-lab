@@ -56,7 +56,7 @@ pipeline {
           steps {
             sh '''
               docker run --rm -v "$WORKSPACE/infra:/infra" -w /infra --entrypoint sh "$TERRAFORM_IMAGE" \
-                -c "terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform validate"
+                -c "terraform fmt -check -diff -recursive && terraform init -backend=false -input=false && terraform validate"
             '''
           }
         }

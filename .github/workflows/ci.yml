@@ -56,7 +56,7 @@ jobs:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
 
       - name: terraform fmt
-        run: terraform fmt -check -recursive infra
+        run: terraform fmt -check -diff -recursive infra
 
       - name: Validate main stack
         run: |

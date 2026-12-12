@@ -6,7 +6,17 @@ Each entry: **symptom → how I diagnosed it → root cause → fix → how I pr
 
 ## Incidents I hit
 
-Add each one with this template:
+### 2026-12-12: first CI run failed on `terraform fmt -check` (exit code 3)
+- **Symptom:** the `Terraform fmt & validate` job failed in 6s with `Terraform exited with code 3`. The log listed 5 files: `bootstrap/main.tf`, `compute.tf`, `ecr.tf`, `iam_github_oidc.tf`, `monitoring.tf`. Lint, tests, image scan and the kind deploy all passed.
+- **Diagnosis:** the 5 files were exactly the ones whose `=` alignment had been hand-edited before the first commit (Terraform wasn't installed locally). The assumption was that fmt aligns a line opening a multi-line value (`resources = [`) with the attributes above it. A first fix based on that guess failed CI again on one file. Running the real formatter locally (`terraform fmt -check -diff -recursive infra`, Terraform 1.10.5) showed the actual rule.
+- **Root cause:** `terraform fmt` does **not** align lines that open a `[`, `{` or `(` spanning several lines, but it **does** align heredoc lines (`value = <<-EOT`). The hand edits had it backwards in both directions.
+- **Fix:** ran `terraform fmt -recursive infra`, confirmed `terraform validate` passes for both stacks, and committed `.terraform.lock.hcl` (pins AWS provider 6.75.0). CI went green on run #15.
+- **Prevention:**
+  - Never hand-format HCL. Run `make fmt` before committing.
+  - CI now runs `terraform fmt -check -diff`, so the log shows the exact lines to change instead of only the file names.
+- **Time to resolve:** about 25 minutes, three pushes. The second push was a guess instead of reproducing locally, which is the real lesson: reproduce with the same tool and version CI uses before changing anything.
+
+Add each new one with this template:
 
 ```
 ### YYYY-MM-DD — <short title>
