@@ -1,12 +1,12 @@
 # ---- build stage: install dependencies into an isolated prefix ----
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 
 WORKDIR /build
 COPY requirements.txt .
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # ---- runtime stage: no compiler, no pip cache, non-root user ----
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION} \
